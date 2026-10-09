@@ -836,6 +836,10 @@ would write a different config file. On a new config, a subsequent NAS
 disjoint:** sync prunes the destination, so an equal or ancestor path can
 delete another target's data. `pre-up.sh` rejects overlaps before deployment.
 
+Optionally set `BACKUP_HEARTBEAT_URL` per target. It is requested after each
+successful sync; point it at an Uptime Kuma push monitor whose interval exceeds the
+sync schedule, so the monitor alerts when syncs fail or stop running.
+
 ## Env Files
 
 Machine-specific configuration lives in `.env` files **outside the repo** (not committed — they contain secrets). The `.env.template` in the repo documents all available variables.

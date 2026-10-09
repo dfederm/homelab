@@ -13,6 +13,7 @@ services:
       - BACKUP_DEST=${BACKUP_DEST}
       # Optional cron schedule; start.sh defaults to "0 3 * * *" when unset.
       - BACKUP_CRON=${BACKUP_CRON:-}
+      - BACKUP_HEARTBEAT_URL=${BACKUP_HEARTBEAT_URL:-}
     volumes:
       # Shared rclone config (all remotes). Read-write so OneDrive OAuth token
       # refreshes persist; each target only reads its own remote.

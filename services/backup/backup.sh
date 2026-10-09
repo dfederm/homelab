@@ -18,3 +18,13 @@ rclone sync /data "$BACKUP_DEST" -v --create-empty-src-dirs --metadata --modify-
     --exclude "desktop.ini" \
     --exclude ".DS_Store"
 echo "--- Sync complete ---"
+
+# Only a successful sync pings, so a push monitor alerts on failures and on
+# syncs that stop running. A monitoring outage must not fail a good backup.
+if [ -n "${BACKUP_HEARTBEAT_URL:-}" ]; then
+    if wget -q -O /dev/null -T 10 "$BACKUP_HEARTBEAT_URL"; then
+        echo "Heartbeat sent"
+    else
+        echo "WARNING: heartbeat request failed; the sync itself succeeded"
+    fi
+fi
