@@ -64,6 +64,7 @@ Modules are standalone, idempotent scripts in `scripts/setup/modules/`. Each han
 | `configure-storage-alerts` | Periodic threshold alerts for LVM thin-pool + ZFS pool capacity (the storage Beszel can't see) | Proxmox host |
 | `configure-storage-health` | Schedule monthly ZFS scrubs + daily pool health check + SMART self-tests (smartd), with degradation alerting | Proxmox host |
 | `configure-ups-monitoring` | Monitor UPS health and expose NUT telemetry | Proxmox host |
+| `configure-zfs-snapshots` | Configure sanoid snapshots, pruning, and an overdue-snapshot alert | Proxmox host |
 | `create-lxcs` | Create/update LXC containers from env var definitions (integrated-GPU passthrough via `_GPU=1`, NVIDIA passthrough via `_NVIDIA_GPU=1`, USB via `_USB_DEVICES`) | Proxmox host |
 | `create-vms` | Create/update VMs (e.g. Home Assistant) | Proxmox host |
 | `create-users` | Create Linux users/groups with aligned UIDs across machines | Docker LXC, NAS LXC |
@@ -253,6 +254,24 @@ Clear any of `ZFS_SCRUB_SCHEDULE`, `ZFS_HEALTH_CHECK_SCHEDULE`,
 schedule (smartd still monitors drives without scheduled tests).
 `HOMELAB_ALERT_SHOUTRRR_URL` is the shared alert channel; host checks also log
 to the journal.
+
+### ZFS Snapshots
+
+`configure-zfs-snapshots` (Proxmox host) generates `/etc/sanoid/sanoid.conf` from
+`ZFS_SNAPSHOT_*`. sanoid's packaged timer then takes an atomic recursive snapshot of
+each dataset in `ZFS_SNAPSHOT_DATASETS` and prunes each period to its keep count. A
+daily check alerts when a period's newest snapshot is overdue. Clearing the dataset
+list removes the config: sanoid stops, and existing snapshots stay until removed by hand.
+
+Snapshots undo deletes and bad edits quickly but share the pool's fate, so they do not
+replace offsite backup. Restore by copying out of the read-only snapshot directory:
+
+```bash
+ls /<mountpoint>/.zfs/snapshot/
+cp -a /<mountpoint>/.zfs/snapshot/autosnap_<timestamp>_hourly/path/to/file /<mountpoint>/path/to/
+```
+
+sanoid prunes only its own `autosnap_*` snapshots, so manual snapshots are kept.
 
 ## UPS Monitoring
 
