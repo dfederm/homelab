@@ -22,6 +22,7 @@ services:
       # Login password, used when DISABLE_AUTH=false. A SECRET — set a strong value; a blank value
       # falls back to Koffan's public default (shopping123).
       - APP_PASSWORD=${KOFFAN_APP_PASSWORD}
+      - SESSION_DURATION=30d
       # Enables the token-gated REST API. A SECRET; optional —
       # blank leaves it disabled. https://github.com/PanSalut/Koffan/wiki/REST-API
       - API_TOKEN=${KOFFAN_API_TOKEN}
