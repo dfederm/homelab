@@ -56,6 +56,7 @@ Modules are standalone, idempotent scripts in `scripts/setup/modules/`. Each han
 | [`configure-nvidia-driver`](scripts/setup/modules/configure-nvidia-driver.md) | Install the headless NVIDIA driver, device nodes, and optional power cap; see the linked runbook for safe tuning | Proxmox host |
 | `configure-proxmox-repos` | Switch from paid enterprise repos to free community repos | Proxmox host |
 | `configure-sensors` | Install sensors and load board-specific hwmon modules | Bare-metal hosts |
+| `configure-fan-curves` | Program fan curves (temperature source, points, mode) into the board's fan chip at boot; the chip keeps running them | Bare-metal hosts |
 | `configure-smb-mount` | Mount NAS share via CIFS, persist in fstab | Remote machines |
 | `configure-lxc-fstrim` | Return freed LXC rootfs blocks to the LVM thin pool | Proxmox host |
 | `configure-docker-image-prune` | Prune images unused by any container | Docker LXC |
@@ -90,7 +91,8 @@ setup.sh on Proxmox host
 Module order matters. `configure-nvidia-driver` must come before `create-lxcs`, for the
 same reason `configure-amdgpu` does: a passthrough step can only pass device nodes that
 already exist. Inside the LXC, `install-nvidia-container-toolkit` and
-`configure-docker-image-prune` must both come after `install-docker`.
+`configure-docker-image-prune` must both come after `install-docker`. `configure-fan-curves`
+must come after `configure-sensors`, which loads the fan chip's driver.
 
 The Proxmox host and NAS LXC don't run Docker, so they get the Beszel monitoring
 agent natively (`install-beszel-agent`) instead of the `monitoring-agent` Docker
