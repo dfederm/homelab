@@ -53,6 +53,107 @@ else
     fail "pre-up rejects a missing model manifest"
 fi
 
+mkdir -p "$TMP_DIR/post-up/bin" "$TMP_DIR/post-up/config"
+cat > "$TMP_DIR/post-up/config/test.env" <<'EOF'
+LLAMA_SWAP_HTTP_PORT=4000
+LLAMA_SWAP_API_KEY=sk-llama-swap-test-value
+OPEN_WEBUI_TASK_MODEL_EXTERNAL=family-utility
+OPEN_WEBUI_RAG_EMBEDDING_MODEL=family-embedding
+EOF
+cat > "$TMP_DIR/post-up/bin/curl" <<'EOF'
+#!/bin/bash
+set -eu
+
+authorized=false
+output=/dev/stdout
+url=
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --header)
+            [ "$2" = "Authorization: Bearer $MOCK_VALID_KEY" ] && authorized=true
+            shift 2
+            ;;
+        --output)
+            output="$2"
+            shift 2
+            ;;
+        --write-out)
+            shift 2
+            ;;
+        --fail|--silent|--show-error)
+            shift
+            ;;
+        *)
+            url="$1"
+            shift
+            ;;
+    esac
+done
+
+case "$url" in
+    */health)
+        exit 0
+        ;;
+    */v1/models)
+        if [ "$authorized" = true ] || [ "$MOCK_AUTH" = none ]; then
+            printf '{"object":"list","data":[%s]}' "$MOCK_MODELS" > "$output"
+            printf '200'
+        else
+            printf 'unauthorized' > "$output"
+            printf '401'
+        fi
+        ;;
+    *)
+        exit 2
+        ;;
+esac
+EOF
+chmod +x "$TMP_DIR/post-up/bin/curl"
+
+all_models='{"id":"family-utility"},{"id":"family-embedding"}'
+
+run_post_up() {
+    PATH="$TMP_DIR/post-up/bin:$PATH" \
+    CONFIG_DIR="$TMP_DIR/post-up/config" \
+    ENV_FILE="$TMP_DIR/post-up/config/test.env" \
+    MOCK_AUTH="${MOCK_AUTH:-required}" \
+    MOCK_VALID_KEY="${MOCK_VALID_KEY:-sk-llama-swap-test-value}" \
+    MOCK_MODELS="${MOCK_MODELS:-$all_models}" \
+        bash "$REPO_DIR/services/ai/post-up.sh"
+}
+
+if run_post_up > "$TMP_DIR/post-up.out" 2>&1 \
+    && ! grep -Fq 'sk-' "$TMP_DIR/post-up.out"; then
+    pass "post-up accepts a key-protected llama-swap that lists Open WebUI's models"
+else
+    fail "post-up accepts a key-protected llama-swap that lists Open WebUI's models"
+fi
+
+if MOCK_AUTH=none run_post_up > "$TMP_DIR/post-up-open.out" 2>&1; then
+    fail "post-up rejects a LAN port that serves requests without a key"
+elif grep -Fq "without an API key" "$TMP_DIR/post-up-open.out"; then
+    pass "post-up rejects a LAN port that serves requests without a key"
+else
+    fail "post-up rejects a LAN port that serves requests without a key"
+fi
+
+if MOCK_VALID_KEY=sk-other-test-value run_post_up > "$TMP_DIR/post-up-key.out" 2>&1; then
+    fail "post-up rejects a configured key that llama-swap does not accept"
+elif grep -Fq "rejected LLAMA_SWAP_API_KEY" "$TMP_DIR/post-up-key.out" \
+    && ! grep -Fq 'sk-' "$TMP_DIR/post-up-key.out"; then
+    pass "post-up rejects a configured key that llama-swap does not accept"
+else
+    fail "post-up rejects a configured key that llama-swap does not accept"
+fi
+
+if MOCK_MODELS='{"id":"family-utility"}' run_post_up > "$TMP_DIR/post-up-alias.out" 2>&1; then
+    fail "post-up rejects a missing Open WebUI model alias"
+elif grep -Fq "does not list Open WebUI model 'family-embedding'" "$TMP_DIR/post-up-alias.out"; then
+    pass "post-up rejects a missing Open WebUI model alias"
+else
+    fail "post-up rejects a missing Open WebUI model alias"
+fi
+
 mkdir "$TMP_DIR/bin" "$TMP_DIR/models"
 printf 'test model payload\n' > "$TMP_DIR/source.gguf"
 expected_sha=$(sha256sum "$TMP_DIR/source.gguf" | cut -d' ' -f1)

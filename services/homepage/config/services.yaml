@@ -29,12 +29,12 @@
         server: my-docker
         container: open-webui
 
-    - LiteLLM:
+    - llama-swap:
         icon: mdi-robot
-        href: "{{HOMEPAGE_VAR_LITELLM_URL}}"
-        description: AI gateway administration
+        href: "{{HOMEPAGE_VAR_LLAMA_SWAP_URL}}"
+        description: Model server dashboard
         server: my-docker
-        container: litellm
+        container: llama-swap
 
 - Productivity:
     - Vikunja:

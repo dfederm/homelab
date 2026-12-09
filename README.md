@@ -350,20 +350,19 @@ state is ZFS-backed, but sessions are in memory and require re-login after a
 restart. See [`services/authelia/README.md`](services/authelia/README.md) for
 first-run setup and integration recipes.
 
-### AI (llama-swap + LiteLLM + Open WebUI)
+### AI (llama-swap + Open WebUI)
 
 `services/ai/` runs the family AI stack as one Compose project on the shared internal `ai` network:
 [llama-swap](https://github.com/mostlygeek/llama-swap) owns model-specific `llama-server`
-processes, [LiteLLM](https://www.litellm.ai/) provides authenticated workload aliases and usage
-accounting, and [Open WebUI](https://openwebui.com) is the multi-user chat frontend.
+processes and serves stable, API-key-protected workload aliases, and
+[Open WebUI](https://openwebui.com) is the multi-user chat frontend.
 
 llama-swap is the only model lifecycle owner. Its operator-owned configuration lives outside this
 public repository at `${CONFIG_DIR}/llama-swap/config.yml`, on the NAS-backed config dataset. Model
-IDs, commands, context and sampling settings, GPU placement, and the routing matrix all belong in
-that external file rather than in this public repository. `LLAMA_SWAP_NVIDIA_VISIBLE_DEVICES`
+IDs, commands, context and sampling settings, GPU placement, workload aliases, and the routing matrix
+all belong in that external file rather than in this public repository. `LLAMA_SWAP_NVIDIA_VISIBLE_DEVICES`
 controls which devices Docker exposes to the lifecycle owner; Compose does not assign workloads to
-specific devices. llama-swap has no authentication and publishes no host port; only LiteLLM can
-reach it over the internal network. A missing NVIDIA runtime or container GPU setting fails
+specific devices. A missing NVIDIA runtime or container GPU setting fails
 deployment rather than silently serving on the CPU.
 
 Model files live under `LLAMA_MODELS_ROOT`, normally a fast volume bind-mounted into the Docker LXC.
@@ -383,22 +382,28 @@ manifest. Downloads resume from a `.partial` file and are checked before atomica
 model; a failed update leaves the old model in place and aborts deployment. A running model may need
 to be reloaded before it uses the replacement.
 
-LiteLLM is the durable routing boundary between clients and llama-swap. Its model aliases and backend
-mappings are deliberately **not** committed to this repository. They live in the ZFS-backed
-`${CONFIG_DIR}/litellm/config.yaml`, mounted read-only into the gateway. This keeps workload names
-stable while internal model IDs remain replaceable. Repository scripts do not rewrite the
-operator-owned YAML. Keep prompt logging disabled, retain the database-backed general settings, and
-do not configure external callbacks or fallback providers.
+Clients use stable workload aliases such as `family-interactive` and `coding-interactive` rather
+than internal model IDs, so a model can be replaced without reconfiguring clients. Define them in the
+external config as model `aliases`; a `filters.setParamsByID` key creates an alias that also
+overrides request parameters, for example a reasoning-off task alias. Set `includeAliasesInList: true`
+so Open WebUI can find its task model and any workspace model built on an alias.
 
-LiteLLM publishes `${LITELLM_HTTP_PORT}:4000` for authenticated LAN clients and has no Caddy route.
-Its PostgreSQL state persists under `${DOCKER_APPDATA_ROOT}/litellm/db`. The `ai` post-up hook
-declaratively reconciles every prefix in `LITELLM_CLIENTS`. Each prefix supplies its reporting alias,
-fixed virtual key, and space-separated model allowlist through
-`LITELLM_<PREFIX>_{KEY_ALIAS,API_KEY,MODELS}` in the external env file. `OPEN_WEBUI` is required;
-other clients are configuration-driven. The master key is administrative and must never be given to
-a client. Generate the master key, immutable salt, and each client key independently as `sk-`
-followed by random data. Give each external client its own prefix and narrow model allowlist so usage
-remains attributable by client.
+llama-swap publishes `${LLAMA_SWAP_HTTP_PORT}:8080` for LAN clients and has no Caddy route. Compose
+passes `LLAMA_SWAP_API_KEY` into the container as `CLIENT_API_KEY`, because the image turns
+`LLAMA_SWAP_*` variables into command-line flags and logs them. The external config must list
+`"${env.CLIENT_API_KEY}"` under `apiKeys`, and llama-swap refuses to load a config that references an
+unset variable. All inference, API, and dashboard routes then require the key; only `/health` and
+static browser assets stay open. The dashboard is at
+`http://<docker-host-ip>:${LLAMA_SWAP_HTTP_PORT}/ui` (enter the key as the password in the browser
+prompt). After each `ai` deploy, the post-up hook fails unless a request without the key is rejected,
+the key is accepted, and Open WebUI's task and embedding models are listed. A failed check only
+reports the problem: llama-swap keeps serving on the LAN port until the config is fixed or the
+container is stopped.
+
+Open WebUI and LAN clients such as OpenCode share the one key. llama-swap keys are all equivalent:
+each permits inference, the dashboard, logs, and model unload/pause, and none can be limited to
+particular aliases. llama-swap keeps no per-client or per-user usage history. Keep request captures
+disabled (`captureBuffer: 0`) so prompt and completion bodies are not retained.
 
 Open WebUI **does** have its own multi-user auth (the first account created becomes the
 admin), so it is exposed via Caddy at `OPEN_WEBUI_FQDN`. It is also reachable
@@ -423,60 +428,46 @@ First-run setup notes:
   access) until approved.
 - Switch tool calling to **Native** mode (the prompt-injection "Default" mode is deprecated)
   per model that needs tools.
-- **All model traffic runs through LiteLLM over Open WebUI's OpenAI-compatible clients.** Keep the
-  chat and RAG base URLs fixed at `http://litellm:4000/v1`, disable the native Ollama API, and select
-  only profiles allowed by `LITELLM_OPEN_WEBUI_MODELS`. Context limits belong in each external
-  llama-server profile rather than in Open WebUI.
-- On a **fresh** Open WebUI database, Compose seeds the LiteLLM URL, its dedicated key, and the
-  `x-litellm-end-user-id: {{USER_ID}}` connection header. That connection also blanks
-  `X-OpenWebUI-User-Jwt` and all `X-OpenWebUI-User-{Name,Id,Email,Role}` headers so the global Athena
-  identity forwarding setting does not copy names or email addresses into LiteLLM. On an
-  **existing** instance these are PersistentConfig: add all those custom headers in Admin Settings
-  → Connections with the same URL and key. Open WebUI substitutes the authenticated user's opaque,
-  stable internal ID server-side; do not substitute a name or email.
-- `OPEN_WEBUI_TASK_MODEL_EXTERNAL` selects the LiteLLM alias for title/tag/query generation.
+- **All model traffic runs through llama-swap over Open WebUI's OpenAI-compatible clients.** Keep the
+  chat and RAG base URLs fixed at `http://llama-swap:8080/v1` and disable the native Ollama API.
+  Context limits belong in each external llama-server profile rather than in Open WebUI.
+- On a **fresh** Open WebUI database, Compose seeds the llama-swap URL and key. That chat connection
+  also blanks `X-OpenWebUI-User-Jwt` and all `X-OpenWebUI-User-{Name,Id,Email,Role}` headers so the
+  global Athena identity forwarding setting does not send names, email addresses, or the identity JWT
+  with chat requests. RAG embedding requests are not covered by these overrides and still carry the
+  forwarded identity headers. On an **existing** instance these are PersistentConfig: set the same
+  URL, key, and blank headers in Admin Settings → Connections.
+- Open WebUI lists every model and alias that llama-swap returns, but non-admin users see only models
+  granted to them under Admin Settings → Models.
+- `OPEN_WEBUI_TASK_MODEL_EXTERNAL` selects the llama-swap alias for title/tag/query generation.
   `TASK_MODEL` is intentionally empty because the native model API is disabled. The external task
   model must be readable by non-admin users under Admin Settings → Models.
-- `OPEN_WEBUI_RAG_EMBEDDING_MODEL` selects the embedding alias through LiteLLM. Set Documents →
+- `OPEN_WEBUI_RAG_EMBEDDING_MODEL` selects the embedding alias through llama-swap. Set Documents →
   Embedding Engine to `OpenAI`, the URL to
-  `http://litellm:4000/v1`, and the key to `LITELLM_OPEN_WEBUI_API_KEY` on an existing instance.
+  `http://llama-swap:8080/v1`, and the key to `LLAMA_SWAP_API_KEY` on an existing instance.
 - Keep Open WebUI's reasoning setting consistent with the selected external model profile.
 
-#### LiteLLM operations, privacy, and rollout
+Deploy the stack as follows. Complete steps 1 and 2 before this configuration reaches a deploying
+branch: llama-swap must already require the key when the published port first opens, and a deploy
+without `LLAMA_SWAP_API_KEY` fails before changing any container.
 
-The LiteLLM Admin UI is available only on the authenticated LAN port at
-`http://<docker-host-ip>:${LITELLM_HTTP_PORT}/ui`; sign in as `admin` with
-`LITELLM_MASTER_KEY`. For periodic usage review, group by the configured virtual-key alias first,
-then by model profile. Only the key configured for the `OPEN_WEBUI` prefix makes its opaque end-user
-ID trustworthy for family attribution. The same header on any other client is self-declared and
-must not be interpreted as trusted family identity.
-
-Usage records retain the key, profile, selected backend model, opaque end-user ID, token counts,
-timing, and outcome. `store_prompts_in_spend_logs: false` stores empty request/response objects
-instead of prompt and completion bodies, and `turn_off_message_logging: true` keeps bodies out of
-proxy logs. Do not enable prompt logging or external callbacks. Names and email addresses remain in
-Open WebUI and are not copied into LiteLLM.
-
-Deploy the stack as follows:
-
-1. Create `${CONFIG_DIR}/llama-swap/config.yml` with the model commands, hardware assignment, and
-   routing matrix.
-2. Set `LLAMA_MODELS_ROOT` and `LLAMA_SWAP_NVIDIA_VISIBLE_DEVICES` in the Docker LXC's external env
-   file.
-3. Configure the external LiteLLM aliases and OpenAI-compatible llama-swap mappings. Add each
-   client prefix and allowlist without changing `LITELLM_SALT_KEY`.
-4. Deploy `ai`. The pre-up hook validates the external llama-swap config and verifies/downloads the
-   model files; after LiteLLM is healthy, the
-   post-up hook creates or updates the configured client keys.
-5. On an existing Open WebUI instance, update the persisted Connections, Interface, and Documents
+1. Create `${CONFIG_DIR}/llama-swap/config.yml` with the model commands, hardware assignment,
+   routing matrix, workload aliases, `includeAliasesInList: true`, and the `apiKeys` entry above.
+   Saving this file makes a running llama-swap reload it; if the container does not have
+   `CLIENT_API_KEY` yet, the reload fails and the previous config stays active until the deploy.
+2. Set `LLAMA_MODELS_ROOT`, `LLAMA_SWAP_NVIDIA_VISIBLE_DEVICES`, `LLAMA_SWAP_HTTP_PORT`, and
+   `LLAMA_SWAP_API_KEY` in the Docker LXC's external env file. Generate the key as `sk-` followed by
+   random data.
+3. Deploy `ai`. The pre-up hook validates the external llama-swap config and verifies/downloads the
+   model files; the post-up hook verifies the key and aliases.
+4. On an existing Open WebUI instance, update the persisted Connections, Interface, and Documents
    settings described above; Compose env values only seed a fresh database.
-6. Verify model listing, streaming, configured reasoning behavior, task generation, embeddings,
-   tool calls, signed user identity, and distinct opaque user IDs in LiteLLM usage.
+5. Verify model listing, streaming, configured reasoning behavior, task generation, embeddings,
+   tool calls, and signed user identity.
 
 Rollback is intentionally simple for this manually recoverable household service: restore the prior
 repository revision and external settings, redeploy, and re-download old model data if it has
-already been removed. Do not delete or recreate LiteLLM's database, and never rotate its salt as
-part of rollback.
+already been removed.
 
 Open WebUI's native **web search** is disabled; Athena MCP exposes bounded `web_search` and protected
 `fetch_url` tools instead. SearXNG remains the private backend for Athena's search tool.

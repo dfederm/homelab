@@ -1,6 +1,10 @@
-# Unauthenticated backends stay on the internal ai network; only LiteLLM
-# publishes an authenticated LAN port and Open WebUI has a public Caddy route.
+# Unauthenticated backends stay on the internal ai network; llama-swap
+# publishes an API-key-protected LAN port and Open WebUI has a public Caddy route.
 services:
+  # Model IDs, workload aliases, and apiKeys live in external ZFS-backed config.
+  # Its apiKeys must reference ${env.CLIENT_API_KEY}; ai post-up verifies this.
+  # The image turns LLAMA_SWAP_* variables into logged command-line flags, so
+  # the key uses a name outside that prefix.
   llama-swap:
     container_name: llama-swap
     image: ghcr.io/mostlygeek/llama-swap:unified-cuda13-280@sha256:d0edd793862d3682742e956292a8e0c9d255a8390fbedf566db4e6c76ef8271f
@@ -10,9 +14,12 @@ services:
       - TZ=${TZ}
       - NVIDIA_VISIBLE_DEVICES=${LLAMA_SWAP_NVIDIA_VISIBLE_DEVICES:?LLAMA_SWAP_NVIDIA_VISIBLE_DEVICES not set}
       - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+      - CLIENT_API_KEY=${LLAMA_SWAP_API_KEY:?LLAMA_SWAP_API_KEY not set}
     volumes:
       - ${LLAMA_MODELS_ROOT:?LLAMA_MODELS_ROOT not set}:/models:ro
       - ${CONFIG_DIR}/llama-swap/config.yml:/etc/llama-swap/config/config.yaml:ro
+    ports:
+      - '${LLAMA_SWAP_HTTP_PORT:?LLAMA_SWAP_HTTP_PORT not set}:8080'
     networks:
       - ai
     healthcheck:
@@ -22,63 +29,6 @@ services:
       retries: 5
       start_period: 10s
 
-  # Workload aliases and per-client keys live in external ZFS-backed config.
-  litellm:
-    container_name: litellm
-    image: ghcr.io/berriai/litellm-database:1.110.4@sha256:d8cd8c5b8bde7e3959b22f5adbd5492d5a12be143173ebb1c7a4f30d07028005
-    restart: unless-stopped
-    command: ['--config=/app/config.yaml', '--port=4000']
-    depends_on:
-      llama-swap:
-        condition: service_healthy
-      litellm-db:
-        condition: service_healthy
-    environment:
-      - TZ=${TZ}
-      - DATABASE_URL=postgresql://${LITELLM_DB_USERNAME}:${LITELLM_DB_PASSWORD}@litellm-db:5432/${LITELLM_DB_NAME}
-      - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY}
-      - LITELLM_SALT_KEY=${LITELLM_SALT_KEY}
-    volumes:
-      - ${CONFIG_DIR}/litellm/config.yaml:/app/config.yaml:ro
-    ports:
-      - '${LITELLM_HTTP_PORT}:4000'
-    networks:
-      - ai
-    healthcheck:
-      test:
-        - CMD-SHELL
-        - python3 -c "import urllib.request; urllib.request.urlopen('http://localhost:4000/health/readiness')"
-      interval: 30s
-      timeout: 10s
-      retries: 5
-      start_period: 60s
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-
-  litellm-db:
-    container_name: litellm-db
-    image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
-    restart: unless-stopped
-    environment:
-      - TZ=${TZ}
-      - POSTGRES_DB=${LITELLM_DB_NAME}
-      - POSTGRES_USER=${LITELLM_DB_USERNAME}
-      - POSTGRES_PASSWORD=${LITELLM_DB_PASSWORD}
-      - PGDATA=/var/lib/postgresql/data
-    volumes:
-      - ${DOCKER_APPDATA_ROOT}/litellm/db:/var/lib/postgresql/data
-    networks:
-      - ai
-    healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -h localhost -U $$POSTGRES_USER -d $$POSTGRES_DB']
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
-
   # PersistentConfig env vars seed a new database only. On existing instances,
   # update Connections, Interface (TASK_MODEL*), and Documents (RAG*) in the UI.
   open-webui:
@@ -86,7 +36,7 @@ services:
     image: ghcr.io/open-webui/open-webui:v0.13.5@sha256:e0dc5a8bf5c71cadf339d1e7b9408b357da75fb2854f82cad57a1609fadf2a22
     restart: unless-stopped
     depends_on:
-      litellm:
+      llama-swap:
         condition: service_healthy
     environment:
       - TZ=${TZ}
@@ -94,24 +44,23 @@ services:
       - ENABLE_OLLAMA_API=false
       - WEBUI_URL=https://${OPEN_WEBUI_FQDN}
       # The native model client corrupts multi-tool turns. Pin the OpenAI client
-      # to internal LiteLLM; without this URL it defaults to a public provider.
+      # to internal llama-swap; without this URL it defaults to a public provider.
       - ENABLE_OPENAI_API=true
-      - OPENAI_API_BASE_URL=http://litellm:4000/v1
-      - OPENAI_API_KEY=${LITELLM_OPEN_WEBUI_API_KEY}
-      # Strip identity headers before LiteLLM; only the dedicated virtual key
-      # may attest Open WebUI's server-substituted opaque user ID.
-      - 'OPENAI_API_CONFIGS={"0":{"headers":{"X-OpenWebUI-User-Jwt":"","X-OpenWebUI-User-Name":"","X-OpenWebUI-User-Id":"","X-OpenWebUI-User-Email":"","X-OpenWebUI-User-Role":"","x-litellm-end-user-id":"{{USER_ID}}"}}}'
+      - OPENAI_API_BASE_URL=http://llama-swap:8080/v1
+      - OPENAI_API_KEY=${LLAMA_SWAP_API_KEY}
+      # Identity headers forwarded for Athena MCP must not reach the model server.
+      - 'OPENAI_API_CONFIGS={"0":{"headers":{"X-OpenWebUI-User-Jwt":"","X-OpenWebUI-User-Name":"","X-OpenWebUI-User-Id":"","X-OpenWebUI-User-Email":"","X-OpenWebUI-User-Role":""}}}'
       # Claim the first admin account before exposing a fresh instance;
       # initial-admin signup bypasses ENABLE_SIGNUP=false.
       - ENABLE_SIGNUP=false
       - DEFAULT_USER_ROLE=pending
-      # Background tasks and RAG use authenticated LiteLLM aliases.
+      # Background tasks and RAG use llama-swap aliases.
       - TASK_MODEL=
       - TASK_MODEL_EXTERNAL=${OPEN_WEBUI_TASK_MODEL_EXTERNAL}
       - RAG_EMBEDDING_ENGINE=openai
       - RAG_EMBEDDING_MODEL=${OPEN_WEBUI_RAG_EMBEDDING_MODEL}
-      - RAG_OPENAI_API_BASE_URL=http://litellm:4000/v1
-      - RAG_OPENAI_API_KEY=${LITELLM_OPEN_WEBUI_API_KEY}
+      - RAG_OPENAI_API_BASE_URL=http://llama-swap:8080/v1
+      - RAG_OPENAI_API_KEY=${LLAMA_SWAP_API_KEY}
       # Athena MCP provides web tools, so Open WebUI's native web search is disabled.
       # This is PersistentConfig: existing instances must also disable it in the UI.
       - ENABLE_WEB_SEARCH=false
