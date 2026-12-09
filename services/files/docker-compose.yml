@@ -3,7 +3,7 @@ services:
   app:
     container_name: filestash
     # Filestash only publishes :latest (no versioned tags), so pin by digest
-    image: machines/filestash:latest@sha256:c1a2ad6de5583ecf9b1a21818990f8168ee99516f123c18e2311370c7b0828ba
+    image: machines/filestash:latest@sha256:c3cbda8f9ba3b8f9ecf62497dbd9416852345d9e6af82fd500857bc781187406
     restart: unless-stopped
     environment:
     - APPLICATION_URL=
