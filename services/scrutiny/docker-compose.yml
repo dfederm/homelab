@@ -4,7 +4,7 @@ services:
   # auto-provisions the InfluxDB org/bucket/token on first start.
   scrutiny-influxdb:
     container_name: scrutiny-influxdb
-    image: influxdb:2.10@sha256:94e98bf5a07587c91bac4f6059aa2ddc172cd246bbd296852a30654192a38a03
+    image: influxdb:2.10@sha256:93e3e123c9253a72b57fa67f9bef24ed2705969fee860bbd72623f8750cc87df
     restart: unless-stopped
     volumes:
       - ${DOCKER_APPDATA_ROOT}/scrutiny/influxdb:/var/lib/influxdb2
