@@ -1,7 +1,8 @@
 #!/bin/bash
-# Pre-deploy hook for the ai stack: ensure local model artifacts are verified,
-# then log the Docker host into the private Forgejo OCI registry before
-# `docker compose pull` fetches our athena-mcp image.
+# Pre-deploy hook for the ai stack: prepare Athena MCP's private memory
+# directory, ensure local model artifacts are verified, then log the Docker host
+# into the private Forgejo OCI registry before `docker compose pull` fetches our
+# athena-mcp image.
 #
 # The login lives here rather than in a setup module because the registry is reached at
 # the Forgejo FQDN through the reverse proxy (dns -> reverse-proxy -> forgejo, all
@@ -39,6 +40,18 @@ if [ ! -f "$MODEL_MANIFEST" ]; then
     echo "ERROR: model manifest not found: $MODEL_MANIFEST" >&2
     exit 1
 fi
+
+# Athena MCP runs as the .NET image's non-root APP_UID and reads its memory store
+# lazily, so a directory Docker auto-creates as root, or a file restored as root,
+# would only fail later on a family member's request. Own the whole tree here
+# instead, and keep it private from the admin-group SMB share.
+: "${DOCKER_APPDATA_ROOT:?DOCKER_APPDATA_ROOT not set}"
+ATHENA_MCP_UID=1654
+athena_mcp_dir="$DOCKER_APPDATA_ROOT/athena-mcp"
+mkdir -p "$athena_mcp_dir/memory"
+chown -R "$ATHENA_MCP_UID:$ATHENA_MCP_UID" "$athena_mcp_dir"
+chmod 0700 "$athena_mcp_dir" "$athena_mcp_dir/memory"
+echo "  pre-up: Athena memory dir owned by $ATHENA_MCP_UID with mode 0700"
 
 LLAMA_MODEL_MANIFEST="$MODEL_MANIFEST" bash "$SCRIPT_DIR/download-models.sh"
 

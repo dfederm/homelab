@@ -53,6 +53,27 @@ else
     fail "pre-up rejects a missing model manifest"
 fi
 
+printf 'model manifest\n' > "$TMP_DIR/pre-up/config/ai/models.txt"
+mkdir -p "$TMP_DIR/pre-up/bin"
+for command in chown chmod; do
+    cat > "$TMP_DIR/pre-up/bin/$command" <<EOF
+#!/bin/bash
+printf '%s\n' "$command \$*" >> "$TMP_DIR/pre-up/permissions.log"
+EOF
+    chmod +x "$TMP_DIR/pre-up/bin/$command"
+done
+memory_parent="$TMP_DIR/pre-up/appdata/athena-mcp"
+# The memory step runs before model acquisition, which fails here without LLAMA_MODELS_ROOT.
+PATH="$TMP_DIR/pre-up/bin:$PATH" DOCKER_APPDATA_ROOT="$TMP_DIR/pre-up/appdata" \
+    run_pre_up > "$TMP_DIR/memory.out" 2>&1
+if [ -d "$memory_parent/memory" ] \
+    && grep -Fxq "chown -R 1654:1654 $memory_parent" "$TMP_DIR/pre-up/permissions.log" \
+    && grep -Fxq "chmod 0700 $memory_parent $memory_parent/memory" "$TMP_DIR/pre-up/permissions.log"; then
+    pass "pre-up gives Athena's private memory directory to the container user"
+else
+    fail "pre-up gives Athena's private memory directory to the container user"
+fi
+
 mkdir -p "$TMP_DIR/post-up/bin" "$TMP_DIR/post-up/config"
 cat > "$TMP_DIR/post-up/config/test.env" <<'EOF'
 LLAMA_SWAP_HTTP_PORT=4000

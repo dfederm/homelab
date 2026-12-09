@@ -131,12 +131,15 @@ services:
   athena-mcp:
     container_name: athena-mcp
     # Renovate cannot access this registry; update tag and digest together.
-    image: ${CONTAINER_REGISTRY}/david/athena-mcp:0.1.54@sha256:66cedcf9866afe3ecd19afc0098f885c1f855836be289770877c1a6dc7b2b5a0
+    image: ${CONTAINER_REGISTRY}/david/athena-mcp:0.1.57@sha256:e369eaf1eafe920e6afa3a0c14eae33c8bcc13f8c00bf8e58fecb1f92cdd0258
     restart: unless-stopped
     environment:
       - TZ=${TZ}
       - ATHENA_MCP_USER_CONFIG_FILE=/run/secrets/athena-users.json
       - Knowledge__CuratedRootPath=/knowledge
+      # Private per-user memories. pre-up creates the directory for the
+      # container's non-root user; only one server process may use it.
+      - Memory__RootPath=/memory
       # Beszel only returns hosts shared with this read-only account.
       - Homelab__Beszel__BaseUrl=http://${DOCKER_HOST_IP}:${BESZEL_WEB_PORT}
       - Homelab__Beszel__Identity=${ATHENA_MCP_BESZEL_IDENTITY}
@@ -179,6 +182,7 @@ services:
     volumes:
       - ${CONFIG_DIR}/athena/users.json:/run/secrets/athena-users.json:ro
       - ${CONFIG_DIR}/athena/knowledge:/knowledge:ro
+      - ${DOCKER_APPDATA_ROOT}/athena-mcp/memory:/memory
     networks:
       - ai
     healthcheck:

@@ -558,6 +558,16 @@ knowledge/
 Athena loads only the registry and top-level `curated/shared/*.md`, validating
 the corpus on knowledge-tool calls. Never commit or log its private contents.
 
+Private per-user memories live in `${DOCKER_APPDATA_ROOT}/athena-mcp/memory`,
+mounted read-write at `/memory` (`Memory__RootPath`). The `ai` pre-up hook
+creates the directory and gives its whole tree to the container's non-root user
+(UID 1654) with mode `0700`, so admin-group SMB users cannot browse it. Run only
+one Athena MCP process against it. The store fails closed: an unreadable
+directory or invalid record makes `search_knowledge` fail for roster users
+rather than answer from curated knowledge alone. Never commit, print, or
+hand-edit memory files, and include the directory in backups as private family
+data.
+
 **One-time operator setup** (needs admin on Forgejo/Beszel/Proxmox/Home Assistant + write access to
 the NAS config):
 
@@ -603,7 +613,7 @@ Assistant action ledger is not reset mid-turn.
 After deployment, confirm `docker ps` shows `athena-mcp` `(healthy)` and
 `docker exec open-webui curl -s http://athena-mcp:8080/health` returns `Healthy`.
 
-Verify the intended image, read-only knowledge mount, and a non-admin user's
+Verify the intended image, read-only knowledge mount, writable memory mount, and a non-admin user's
 knowledge, search/fetch, and provider read-only tools without logging family
 data. Keep Open WebUI's native search disabled under Admin Settings → Web Search
 on an existing installation (PersistentConfig).
