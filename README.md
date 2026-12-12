@@ -386,7 +386,7 @@ Clients use stable workload aliases such as `family-interactive` and `coding-int
 than internal model IDs, so a model can be replaced without reconfiguring clients. Define them in the
 external config as model `aliases`; a `filters.setParamsByID` key creates an alias that also
 overrides request parameters, for example a reasoning-off task alias. Set `includeAliasesInList: true`
-so Open WebUI can find its task model and any workspace model built on an alias.
+so Open WebUI can find its system model and any workspace model built on an alias.
 
 llama-swap publishes `${LLAMA_SWAP_HTTP_PORT}:8080` for LAN clients and has no Caddy route. Compose
 passes `LLAMA_SWAP_API_KEY` into the container as `CLIENT_API_KEY`, because the image turns
@@ -396,7 +396,7 @@ unset variable. All inference, API, and dashboard routes then require the key; o
 static browser assets stay open. The dashboard is at
 `http://<docker-host-ip>:${LLAMA_SWAP_HTTP_PORT}/ui` (enter the key as the password in the browser
 prompt). After each `ai` deploy, the post-up hook fails unless a request without the key is rejected,
-the key is accepted, and Open WebUI's task and embedding models are listed. A failed check only
+the key is accepted, and Open WebUI's system and embedding models are listed. A failed check only
 reports the problem: llama-swap keeps serving on the LAN port until the config is fixed or the
 container is stopped.
 
@@ -439,11 +439,12 @@ First-run setup notes:
   URL, key, and blank headers in Admin Settings → Connections.
 - Open WebUI lists every model and alias that llama-swap returns, but non-admin users see only models
   granted to them under Admin Settings → Models.
-- `OPEN_WEBUI_TASK_MODEL_EXTERNAL` selects the llama-swap alias for title/tag/query generation.
-  `TASK_MODEL` is intentionally empty because the native model API is disabled. The external task
-  model must be readable by non-admin users under Admin Settings → Models.
-- `OPEN_WEBUI_RAG_EMBEDDING_MODEL` selects the embedding alias through llama-swap. Set Documents →
-  Embedding Engine to `OpenAI`, the URL to
+- `OPEN_WEBUI_SYSTEM_MODEL_EXTERNAL` selects the llama-swap alias for title/tag/query generation.
+  `SYSTEM_MODEL` is intentionally empty because the native model API is disabled. On an existing
+  instance, set Admin Settings → System Model → External System Model to the same alias. The external
+  system model must be readable by non-admin users under Admin Settings → Models.
+- `OPEN_WEBUI_EMBEDDING_MODEL` selects the embedding alias through llama-swap. Set Documents →
+  Embedding Model Engine to `OpenAI`, the URL to
   `http://llama-swap:8080/v1`, and the key to `LLAMA_SWAP_API_KEY` on an existing instance.
 - Keep Open WebUI's reasoning setting consistent with the selected external model profile.
 
@@ -460,7 +461,7 @@ without `LLAMA_SWAP_API_KEY` fails before changing any container.
    random data.
 3. Deploy `ai`. The pre-up hook validates the external llama-swap config and verifies/downloads the
    model files; the post-up hook verifies the key and aliases.
-4. On an existing Open WebUI instance, update the persisted Connections, Interface, and Documents
+4. On an existing Open WebUI instance, update the persisted Connections, System Model, and Documents
    settings described above; Compose env values only seed a fresh database.
 5. Verify model listing, streaming, configured reasoning behavior, task generation, embeddings,
    tool calls, and signed user identity.

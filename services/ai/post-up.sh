@@ -62,8 +62,8 @@ if [ "$status" != "200" ]; then
     exit 1
 fi
 
-# Open WebUI silently uses the chat model when its task model is not listed.
-for model in "${OPEN_WEBUI_TASK_MODEL_EXTERNAL:-}" "${OPEN_WEBUI_RAG_EMBEDDING_MODEL:-}"; do
+# Open WebUI silently uses the chat model when its system model is not listed.
+for model in "${OPEN_WEBUI_SYSTEM_MODEL_EXTERNAL:-}" "${OPEN_WEBUI_EMBEDDING_MODEL:-}"; do
     [ -n "$model" ] || continue
     if ! jq --exit-status --arg id "$model" 'any(.data[]; .id == $id)' \
             "$MODELS_FILE" > /dev/null; then

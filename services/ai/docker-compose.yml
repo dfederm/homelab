@@ -30,7 +30,7 @@ services:
       start_period: 10s
 
   # PersistentConfig env vars seed a new database only. On existing instances,
-  # update Connections, Interface (TASK_MODEL*), and Documents (RAG*) in the UI.
+  # update Connections, System Model (SYSTEM_MODEL*), and Documents (EMBEDDING*) in the UI.
   open-webui:
     container_name: open-webui
     image: ghcr.io/open-webui/open-webui:v0.14.0@sha256:91698f9fdb11b70a07db780f95a1d4dd06ffdfa36a0830424bb0ff4312e12c10
@@ -55,12 +55,12 @@ services:
       - ENABLE_SIGNUP=false
       - DEFAULT_USER_ROLE=pending
       # Background tasks and RAG use llama-swap aliases.
-      - TASK_MODEL=
-      - TASK_MODEL_EXTERNAL=${OPEN_WEBUI_TASK_MODEL_EXTERNAL}
-      - RAG_EMBEDDING_ENGINE=openai
-      - RAG_EMBEDDING_MODEL=${OPEN_WEBUI_RAG_EMBEDDING_MODEL}
-      - RAG_OPENAI_API_BASE_URL=http://llama-swap:8080/v1
-      - RAG_OPENAI_API_KEY=${LLAMA_SWAP_API_KEY}
+      - SYSTEM_MODEL=
+      - SYSTEM_MODEL_EXTERNAL=${OPEN_WEBUI_SYSTEM_MODEL_EXTERNAL}
+      - EMBEDDING_ENGINE=openai
+      - EMBEDDING_MODEL=${OPEN_WEBUI_EMBEDDING_MODEL}
+      - EMBEDDING_OPENAI_API_BASE_URL=http://llama-swap:8080/v1
+      - EMBEDDING_OPENAI_API_KEY=${LLAMA_SWAP_API_KEY}
       # Athena MCP provides web tools, so Open WebUI's native web search is disabled.
       # This is PersistentConfig: existing instances must also disable it in the UI.
       - ENABLE_WEB_SEARCH=false

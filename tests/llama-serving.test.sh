@@ -78,8 +78,8 @@ mkdir -p "$TMP_DIR/post-up/bin" "$TMP_DIR/post-up/config"
 cat > "$TMP_DIR/post-up/config/test.env" <<'EOF'
 LLAMA_SWAP_HTTP_PORT=4000
 LLAMA_SWAP_API_KEY=sk-llama-swap-test-value
-OPEN_WEBUI_TASK_MODEL_EXTERNAL=family-utility
-OPEN_WEBUI_RAG_EMBEDDING_MODEL=family-embedding
+OPEN_WEBUI_SYSTEM_MODEL_EXTERNAL=family-utility
+OPEN_WEBUI_EMBEDDING_MODEL=family-embedding
 EOF
 cat > "$TMP_DIR/post-up/bin/curl" <<'EOF'
 #!/bin/bash
