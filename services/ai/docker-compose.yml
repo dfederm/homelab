@@ -131,7 +131,7 @@ services:
   athena-mcp:
     container_name: athena-mcp
     # Renovate cannot access this registry; update tag and digest together.
-    image: ${CONTAINER_REGISTRY}/david/athena-mcp:0.1.57@sha256:e369eaf1eafe920e6afa3a0c14eae33c8bcc13f8c00bf8e58fecb1f92cdd0258
+    image: ${CONTAINER_REGISTRY}/david/athena-mcp:0.1.61@sha256:9e65475c7ae79c04745daea524d13f1b70d2d4b305ba7aa1c36feab326aef4e2
     restart: unless-stopped
     environment:
       - TZ=${TZ}
