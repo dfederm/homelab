@@ -317,7 +317,9 @@ echo "=== latest deployment log retention ==="
 LATEST_TARGET=$(readlink -f "$LATEST_LOG")
 STALE_LOG="$WORKER_LOGS/stale.log"
 printf 'stale\n' > "$STALE_LOG"
-touch -d '31 days ago' "$LATEST_TARGET" "$STALE_LOG"
+# find -mtime +30 needs a full 31 days. Backdate one extra day so a backward
+# wall-clock step or DST change cannot leave the file inside retention.
+touch -d '32 days ago' "$LATEST_TARGET" "$STALE_LOG"
 run_worker >/dev/null 2>&1
 [ -f "$LATEST_TARGET" ] \
     || fail "retention deleted the latest deployment log target"
