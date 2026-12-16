@@ -1,7 +1,8 @@
 #!/bin/bash
-# Post-deploy hook: register the Actions runner's shared secret with Forgejo so the forgejo-runner
-# container can connect. Idempotent — keyed on the uuid derived from FORGEJO_RUNNER_TOKEN, so every
-# deploy just reconciles the existing runner.
+# Post-deploy hook: restart the runner when runner-config.yaml changed, then register the Actions
+# runner's shared secret with Forgejo so the forgejo-runner container can connect. Idempotent —
+# registration is keyed on the uuid derived from FORGEJO_RUNNER_TOKEN, so every deploy just
+# reconciles the existing runner.
 #
 # It's a post-up (not pre-up) hook because registration needs the forgejo container running. /data is
 # on ZFS and persists across repaves, so a repaved host boots an already-installed forgejo and this
@@ -41,6 +42,25 @@ fi
 if ! command -v docker &> /dev/null; then
     echo "  ERROR: docker not found — forgejo post-up needs the docker CLI" >&2
     exit 1
+fi
+
+# `compose up` does not recreate the runner when only the bind-mounted runner-config.yaml changes,
+# so the daemon would keep its old labels. The runner's start command writes the template verbatim
+# followed by a `server:` block; if the generated config.yml no longer has exactly that shape,
+# restart so the daemon re-reads the template.
+runner_template="$(dirname "$(readlink -f "$0")")/runner-config.yaml"
+runner_generated="$DOCKER_APPDATA_ROOT/forgejo-runner/config.yml"
+runner_config_current() {
+    local size
+    size=$(wc -c < "$runner_template")
+    head -c "$size" "$runner_generated" | cmp -s - "$runner_template" &&
+        [ "$(tail -c +"$((size + 1))" "$runner_generated" | head -c 7)" = "server:" ]
+}
+if ! runner_config_current 2> /dev/null; then
+    echo "  post-up: runner-config.yaml changed — restarting forgejo-runner ..."
+    if ! docker restart forgejo-runner > /dev/null; then
+        echo "  WARNING: could not restart forgejo-runner; run 'docker restart forgejo-runner'." >&2
+    fi
 fi
 
 # Retry within a bounded window to ride out first-boot DB migrations; the runner retries its own

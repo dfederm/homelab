@@ -73,9 +73,9 @@ services:
       # container recreation without re-registering.
       - ${DOCKER_APPDATA_ROOT}/forgejo-runner:/data
       # Declarative runner config, mounted read-only like the Caddyfile (services/reverse-proxy) and
-      # settings.yml (services/ai/searxng). After editing it, restart just the runner to re-read it:
-      # `docker restart forgejo-runner` (a content-only change to a bind-mounted file needs only a
-      # process restart, and this avoids bouncing the git host).
+      # settings.yml (services/ai/searxng). A content-only change does not make compose recreate the
+      # runner, so post-up.sh restarts just the runner when this file changed (without bouncing the
+      # git host).
       - ./runner-config.yaml:/etc/forgejo-runner/config.yaml:ro
       # The runner uses the host Docker socket to spawn each job's container (same precedent as
       # services/webhook); the socket is only for the per-job container, not for the build itself.

@@ -95,11 +95,9 @@ Then confirm:
 - **Re-register from scratch:** the secret is reusable — a re-register happens automatically on
   every `run-service.sh forgejo` (the `post-up.sh` hook, idempotent). The generated `/data/config.yml`
   rebuilds on start; remove it (and any stale `.runner`) if you change the secret.
-- **Changing runner labels / backend:** edit `runner-config.yaml`, then restart just the runner so
-  it is re-read — this avoids bouncing the git host:
-  ```bash
-  docker restart forgejo-runner
-  ```
+- **Changing runner labels / backend:** edit `runner-config.yaml` and deploy. `post-up.sh` restarts
+  just the runner when the file changed, so it is re-read without bouncing the git host. Renovate
+  proposes new Node majors for the job image; `force_pull` picks up rebuilds of the current tag.
   A label here MUST match a workflow's `runs-on:` exactly, or its jobs queue forever.
 - **Egress:** job containers pull base images (e.g. `node` and language SDKs) from public
   registries — the Docker LXC needs outbound access to them (it has it).

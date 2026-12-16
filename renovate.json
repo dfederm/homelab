@@ -122,6 +122,13 @@
         "postgres"
       ],
       "allowedVersions": "<19"
+    },
+    {
+      "description": "Track the Forgejo Actions job image by tag only; the runner's force_pull picks up rebuilds",
+      "matchFileNames": [
+        "services/forgejo/runner-config.yaml"
+      ],
+      "pinDigests": false
     }
   ],
   "docker-compose": {
@@ -162,6 +169,18 @@
       ],
       "extractVersionTemplate": "^v(?<version>.+)$",
       "versioningTemplate": "semver"
+    },
+    {
+      "customType": "regex",
+      "description": "Update the Forgejo Actions job image in the runner labels",
+      "managerFilePatterns": [
+        "/services/forgejo/runner-config\\.yaml$/"
+      ],
+      "matchStrings": [
+        "docker://(?<depName>[^:\"\\s]+):(?<currentValue>[^\"\\s]+)"
+      ],
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "docker"
     }
   ]
 }

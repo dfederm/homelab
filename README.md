@@ -751,8 +751,8 @@ official images from the [self-hosted ghcr mirror](#self-mirrored-images-ghcr)
 because the upstream registry is unreachable from the homelab. The runner
 uses the host Docker socket to start jobs; registration state persists under
 `${DOCKER_APPDATA_ROOT}/forgejo-runner/`. Labels live in
-`services/forgejo/runner-config.yaml`; restart **only the runner** after editing
-that file. Forgejo garbage-collects all repositories weekly; without it, pushed
+`services/forgejo/runner-config.yaml`; a deploy restarts **only the runner** when
+that file changed. Forgejo garbage-collects all repositories weekly; without it, pushed
 packs accumulate indefinitely. See [`services/forgejo/README.md`](services/forgejo/README.md) for
 one-time registration, credentials, and CI setup.
 

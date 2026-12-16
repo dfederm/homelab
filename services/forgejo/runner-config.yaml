@@ -17,7 +17,7 @@ runner:
   # its own `container:` runs in that instead). This MUST match the workflow's `runs-on:` exactly or
   # jobs queue forever.
   labels:
-    - "docker:docker://node:20-bookworm"
+    - "docker:docker://node:26-trixie"
 
 cache:
   # No workflow here uses actions/cache; disabling avoids the internal cache server and its
