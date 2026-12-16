@@ -15,6 +15,13 @@ services:
       - FORGEJO__server__SSH_DOMAIN=${FORGEJO_FQDN}
       - FORGEJO__service__DISABLE_REGISTRATION=true
       - FORGEJO__service__REQUIRE_SIGNIN_VIEW=true
+      # Pushes add pack files, and Forgejo's repository GC is off by default, so
+      # busy repos grow without bound. A fixed weekly schedule survives restarts
+      # (an @every interval restarts its count), and the default 60-second
+      # timeout is too short for large repositories.
+      - FORGEJO__cron_0X2E_git_gc_repos__ENABLED=true
+      - FORGEJO__cron_0X2E_git_gc_repos__SCHEDULE=@weekly
+      - FORGEJO__cron_0X2E_git_gc_repos__TIMEOUT=2h
     volumes:
       - ${DOCKER_APPDATA_ROOT}/forgejo/data:/data
       - /etc/localtime:/etc/localtime:ro
