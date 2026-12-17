@@ -21,7 +21,7 @@ services:
   # physical disks live) and POSTs here — see scripts/setup/modules/configure-scrutiny-collector.sh.
   scrutiny-web:
     container_name: scrutiny-web
-    image: ghcr.io/analogj/scrutiny:v0.10.0-web@sha256:1a3eb7802907e48c960c06b412592969efe5514b9c01b70fa634076f7e675adf
+    image: ghcr.io/analogj/scrutiny:v0.11.0-web@sha256:216501d93399a78cf4f02d5df548f337f3b388e478d35e177b7db5496c2ed341
     restart: unless-stopped
     ports:
       - "${SCRUTINY_WEB_PORT}:8080"
