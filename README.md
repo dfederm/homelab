@@ -769,45 +769,25 @@ only a new per-instance env file plus its name in the list — no repo change.
 ### Minecraft (multiple Bedrock worlds)
 
 `services/minecraft/` is a multi-instance service: each world in `MINECRAFT_INSTANCES`
-runs as its own Bedrock server (`minecraft-<world>`) with its own TCP signaling port,
-UDP gameplay range, and ZFS-backed `/data` (`${DOCKER_APPDATA_ROOT}/minecraft/<world>`).
-Per-world settings (ports, game mode, difficulty, …) live in
+runs as its own Bedrock server (`minecraft-<world>`) with its own LAN IP and ZFS-backed
+`/data` (`${DOCKER_APPDATA_ROOT}/minecraft/<world>`).
+Per-world settings (IP, game mode, difficulty, …) live in
 `<config_dir>/minecraft/<world>.env` (copy
 `services/minecraft/world.env.example`); gamerules such as
 `keepInventory` go in `<config_dir>/minecraft/<world>.init` (one command per line) and are
 applied automatically after start (see `services/minecraft/post-up.sh`).
 
-Bedrock Dedicated Server 1.26.50+ documents NetherNet as its default. Current
-releases warn that the older transport is unsupported, though existing worlds
-may still accept legacy UDP connections. The Compose service explicitly sets
-`TRANSPORT=nethernet` rather than relying on that compatibility. Set
-`MINECRAFT_PORT` to each world's unique TCP signaling port, and set
-`MINECRAFT_UDP_PORT_RANGE` to a distinct UDP gameplay range with at least one
-port per player (the default maximum is 10).
-The Compose service publishes both and advertises the existing `DOCKER_HOST_IP` to
-clients, so that address must be reachable from their LAN. Configure **every**
-per-world env file with a non-overlapping range before redeploying. BedrockConnect's
-menu has its own ports; its world entries retain the same address and
-`MINECRAFT_PORT`. Confirm console transfers into each world after deployment.
-These ports are for LAN play, not internet forwarding.
+Players on the LAN, including game consoles, find the worlds under **Play → Friends →
+LAN Games**. Bedrock's NetherNet transport discovers LAN games with UDP 7551 broadcasts,
+which Docker's bridge network doesn't carry, so each world joins the `dockervlan` macvlan
+network (created by the `dns` service, which must deploy first) at its own `MINECRAFT_IP`.
+Pick unused addresses outside the router's DHCP pool. Each world then uses the same
+fixed ports (TCP 19132 signaling, UDP 7551 discovery, UDP 19140-19155 gameplay) on its
+own address, so no ports are published. Like other macvlan containers, the worlds can't be
+reached from the Docker host itself. LAN Games is for local play, not internet access.
 
-Game consoles can't enter an arbitrary server IP, so `services/bedrock-connect/` runs
-[BedrockConnect](https://github.com/Pugmatt/BedrockConnect): point an AdGuard DNS rewrite of
-an unused "featured server" hostname at the Docker host, and consoles get an in-game menu of
-the worlds. The menu is defined by `custom_servers.json` in the NAS directory
-`BEDROCK_CONNECT_CONFIG` (see `services/bedrock-connect/custom_servers.example.json`).
-
-BedrockConnect runs both transports: UDP 19132 preserves legacy RakNet discovery,
-and TCP 19132 provides NetherNet signaling. Before deploying, set
-`BEDROCK_CONNECT_WEBRTC_PORT` to one unused UDP port other than 19132, outside the
-worlds' UDP ranges. This menu media port is published unchanged on the host and
-container. NetherNet advertises the LAN-reachable `DOCKER_HOST_IP` with public-address
-discovery (STUN) disabled; no internet port forwarding or DNS changes are needed.
-Its client-pinned server identity persists under
-`${DOCKER_APPDATA_ROOT}/bedrock-connect/nethernet`, while the custom menu stays read-only.
-
-Adding a world is therefore NAS-only: create its `<world>.env`, add it to `MINECRAFT_INSTANCES`,
-and add an entry to the BedrockConnect menu file.
+Adding a world is therefore NAS-only: create its `<world>.env` and add it to
+`MINECRAFT_INSTANCES`.
 
 ### Backup (cloud sync)
 

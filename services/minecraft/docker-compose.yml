@@ -23,11 +23,21 @@ services:
       - ALLOW_LIST_USERS=${MINECRAFT_ALLOW_LIST_USERS}
       - OPS=${MINECRAFT_OPS}
       - TRANSPORT=nethernet
-      - SERVER_UDP_PORTS=${DOCKER_HOST_IP:?DOCKER_HOST_IP required}:${MINECRAFT_UDP_PORT_RANGE:?MINECRAFT_UDP_PORT_RANGE required}:${MINECRAFT_UDP_PORT_RANGE:?MINECRAFT_UDP_PORT_RANGE required}
-    # BedrockConnect keeps UDP 19132 for its menu. Each world needs TCP signaling
-    # on its own host port and a separate, advertised UDP range for gameplay.
-    ports:
-      - '${MINECRAFT_PORT:?MINECRAFT_PORT required}:19132/tcp'
-      - '${MINECRAFT_UDP_PORT_RANGE:?MINECRAFT_UDP_PORT_RANGE required}:${MINECRAFT_UDP_PORT_RANGE:?MINECRAFT_UDP_PORT_RANGE required}/udp'
+      - ENABLE_LAN_VISIBILITY=true
+      # The image keeps server.properties values for unset variables, so set
+      # the gameplay range explicitly. At least one port per player.
+      - SERVER_UDP_PORTS=19140-19155
+    # Consoles find worlds through "LAN Games", which relies on UDP 7551
+    # broadcasts that Docker's bridge network doesn't carry. Each world gets
+    # its own LAN IP on the macvlan network so it can use fixed ports
+    # without publishing any.
+    networks:
+      dockervlan:
+        ipv4_address: ${MINECRAFT_IP:?MINECRAFT_IP required}
     volumes:
       - ${DOCKER_APPDATA_ROOT}/minecraft/${MINECRAFT_INSTANCE}:/data
+
+networks:
+  # Created by the dns service.
+  dockervlan:
+    external: true
