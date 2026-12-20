@@ -7,7 +7,7 @@ services:
   # the key uses a name outside that prefix.
   llama-swap:
     container_name: llama-swap
-    image: ghcr.io/mostlygeek/llama-swap:unified-cuda13-284@sha256:7849edaf6912a1c452eef3a4967f1db87865dcc26dd63d331a8fc7be376f6d32
+    image: ghcr.io/mostlygeek/llama-swap:unified-cuda13-285@sha256:a0e3f57e62a6ef85f3e46f214d8b5070ed3bb22a985c75bfbfb74536040351c4
     restart: unless-stopped
     runtime: nvidia
     environment:
