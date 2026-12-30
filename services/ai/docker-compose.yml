@@ -131,7 +131,7 @@ services:
   athena-mcp:
     container_name: athena-mcp
     # Renovate cannot access this registry; update tag and digest together.
-    image: ${CONTAINER_REGISTRY}/david/athena-mcp:0.1.65@sha256:667290c6e0fa1c2ab5c14357bc3e33f0243792ce7c1b82c3a7c5b601d8eee592
+    image: ${CONTAINER_REGISTRY}/david/athena-mcp:0.1.67@sha256:b387381dc3dfe5de4507effd1697604363ef24afc9b21cf80f5bae19839c6d4d
     restart: unless-stopped
     environment:
       - TZ=${TZ}
@@ -140,6 +140,12 @@ services:
       # Private per-user memories. pre-up creates the directory for the
       # container's non-root user; only one server process may use it.
       - Memory__RootPath=/memory
+      # JSON array of roster IDs who approve shared family memories.
+      - 'Memory__Approvers=${ATHENA_MCP_MEMORY_APPROVERS:-[]}'
+      # Harvested memories come from quiet chats queued by an Open WebUI event function.
+      - Harvest__Enabled=${ATHENA_MCP_HARVEST_ENABLED:-false}
+      - Harvest__ModelBaseUrl=http://llama-swap:8080/v1
+      - Harvest__ApiKey=${LLAMA_SWAP_API_KEY}
       # Beszel only returns hosts shared with this read-only account.
       - Homelab__Beszel__BaseUrl=http://${DOCKER_HOST_IP}:${BESZEL_WEB_PORT}
       - Homelab__Beszel__Identity=${ATHENA_MCP_BESZEL_IDENTITY}

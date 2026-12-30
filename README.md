@@ -619,10 +619,17 @@ mounted read-write at `/memory` (`Memory__RootPath`). The `ai` pre-up hook
 creates the directory and gives its whole tree to the container's non-root user
 (UID 1654) with mode `0700`, so admin-group SMB users cannot browse it. Run only
 one Athena MCP process against it. The store fails closed: an unreadable
-directory or invalid record makes `search_knowledge` fail for roster users
-rather than answer from curated knowledge alone. Never commit, print, or
+directory or invalid record makes `search_knowledge` fail rather than answer
+from curated knowledge alone. Never commit, print, or
 hand-edit memory files, and include the directory in backups as private family
 data.
+
+Shared family memories and their nominations live in the same directory. Only
+the roster IDs in `ATHENA_MCP_MEMORY_APPROVERS` can approve a nomination. With
+`ATHENA_MCP_HARVEST_ENABLED=true`, Athena MCP also saves memories from quiet
+chats through llama-swap's `family-background` alias. Chats are queued only by
+the harvest event function, which is installed in Open WebUI from the athena-mcp
+repository's `tools/sync_athena_memory_harvest_event.py`.
 
 **One-time operator setup** (needs admin on Forgejo/Beszel/Proxmox/Home Assistant + write access to
 the NAS config):
