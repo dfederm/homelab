@@ -353,6 +353,42 @@ Services are defined per-machine in the env file:
 HOMELAB_SERVICES=dns,reverse-proxy,jellyfin,photos,files,monitoring,homepage,dozzle
 ```
 
+### Jellyfin Live TV
+
+Jellyfin reads a hand-curated M3U playlist from `${CONFIG_DIR}/jellyfin/livetv/`,
+mounted read-only at `/livetv`. The playlist stays out of the repo because its
+channel choices are location-specific. Each entry's `tvg-id` must equal a channel
+ID in the XMLTV guide, or the channel plays without listings:
+
+```
+#EXTM3U
+#EXTINF:-1 tvg-id="<guide channel ID>" tvg-name="<name>" group-title="<group>",<name>
+<stream URL>
+```
+
+The guide comes from [EPGShare01](https://epgshare01.online/epgshare01/); each
+`epg_ripper_*.xml.gz` file has a matching `.txt` list of its channel IDs. Match
+the guide to the stream's time zone: PBS KIDS airs separate per-time-zone feeds,
+and in `epg_ripper_US2.xml.gz`, `PBS.Kids.Stream.us2` is the Eastern schedule
+while `PBS.Kids.West.Stream.us2` is the Pacific one.
+
+Jellyfin's ffmpeg rejects HLS streams whose segment URLs lack a media file
+extension, which is common on ad-inserted station streams
+([jellyfin#17400](https://github.com/jellyfin/jellyfin/issues/17400)). Check a
+stream in the Docker LXC before adding it:
+
+```bash
+docker exec jellyfin /usr/lib/jellyfin-ffmpeg/ffmpeg -hide_banner -loglevel error \
+    -i '<stream URL>' -t 4 -f null -
+```
+
+One-time setup in Jellyfin's Dashboard → Live TV (stored in Jellyfin's appdata):
+
+1. Add a tuner device of type **M3U Tuner** with file `/livetv/channels.m3u`.
+2. Add a **XMLTV** guide data provider with the EPGShare `.xml.gz` URL.
+3. Run the **Refresh Guide** scheduled task. Jellyfin re-reads the playlist and
+   guide on that task's schedule, so later playlist edits need no redeploy.
+
 ### Frigate (camera processing and recording)
 
 Frigate runs with an authenticated MQTT broker and operator-owned native camera

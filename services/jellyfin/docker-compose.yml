@@ -11,6 +11,7 @@ services:
       - ${JELLYFIN_MEDIA_LOCATION}/Movies:/movies
       - ${JELLYFIN_MEDIA_LOCATION}/TV:/shows
       - ${JELLYFIN_MEDIA_LOCATION}/Music:/music
+      - ${CONFIG_DIR}/jellyfin/livetv:/livetv:ro
     devices:
       - /dev/dri:/dev/dri
     ports:
