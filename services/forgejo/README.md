@@ -37,9 +37,8 @@ admin; the hook skips registration until the next deploy.
 To register manually when debugging:
 ```bash
 printf '%s' "$FORGEJO_RUNNER_TOKEN" | docker exec -i --user git forgejo \
-  forgejo forgejo-cli actions register --keep-labels --name <host> --secret-stdin=stdin
+  forgejo forgejo-cli actions register --keep-labels --name <host> --secret-stdin
 ```
-`--secret-stdin=stdin` requires a value even though the value is ignored.
 
 #### 3. Create two package access tokens (Forgejo PATs)
 

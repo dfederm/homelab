@@ -66,16 +66,12 @@ fi
 # Retry within a bounded window to ride out first-boot DB migrations; the runner retries its own
 # connection meanwhile. A brand-new forgejo boots uninstalled (forgejo-cli errors "MustInstalled") —
 # detect that and skip fast rather than waiting out the window.
-#
-# `--secret-stdin=stdin`, not a bare `--secret-stdin`: forgejo-cli treats it as a value-expecting flag
-# (urfave/cli), so a bare terminal flag fails to parse ("flag needs an argument"). The value is
-# ignored; the secret is read from stdin.
 echo "  post-up: registering Forgejo Actions runner ..."
 deadline=$(( $(date +%s) + 180 ))
 while true; do
     if out=$(printf '%s' "$FORGEJO_RUNNER_TOKEN" \
                 | docker exec -i --user git forgejo \
-                    forgejo forgejo-cli actions register --keep-labels --name "$(hostname)" --secret-stdin=stdin 2>&1)
+                    forgejo forgejo-cli actions register --keep-labels --name "$(hostname)" --secret-stdin 2>&1)
     then
         echo "  post-up: Forgejo Actions runner registered."
         break
